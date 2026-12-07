@@ -22,12 +22,19 @@ npx supabase functions deploy scrape-leads
 npx supabase functions deploy scrape-worker
 npx supabase functions deploy draft-outreach
 npx supabase functions deploy enrich-lead
-npx supabase functions deploy daily-scrape --no-verify-jwt
+npx supabase functions deploy daily-scrape
 npx supabase functions deploy daily-summary
+npx supabase functions deploy create-order
+npx supabase functions deploy razorpay-webhook
 ```
 
-`daily-scrape` needs `--no-verify-jwt`: pg_cron sends no JWT, and the function
-authenticates the call with `x-cron-secret` instead.
+Run these from the repo root, so the CLI finds `supabase/config.toml` and the
+`_shared` folder. `razorpay-webhook` and `daily-scrape` are called without a
+Supabase login (Razorpay and pg_cron send no JWT), so `config.toml` sets
+`verify_jwt = false` for them; they check their own signature or secret instead.
+Every other function keeps JWT verification on. Never deploy those two with
+verification on: the gateway would reject every payment webhook or nightly run
+with 401 before the code runs.
 
 ## Edge functions
 
