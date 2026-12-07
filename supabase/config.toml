@@ -1,0 +1,23 @@
+# Supabase CLI settings for this project.
+#
+# Only per-function deploy settings live here; everything else uses the CLI's
+# defaults. `npx supabase functions deploy` reads this file, so a plain deploy of
+# any function, alone or several at once, gets the right JWT setting without a
+# flag to remember.
+
+project_id = "dbmtdeensqawntawaoyf"
+
+# Called by services that hold no Supabase login, so the gateway must not demand
+# a JWT. Each function authenticates the call itself instead. With verification
+# on, the gateway rejects every call with 401 before the code runs.
+
+# Razorpay sends no JWT; the function checks the x-razorpay-signature HMAC.
+[functions.razorpay-webhook]
+verify_jwt = false
+
+# pg_cron sends no JWT; the function checks x-cron-secret.
+[functions.daily-scrape]
+verify_jwt = false
+
+# Every other function keeps the default (verify_jwt = true): each is called by
+# the app with the user's session token, or with the service role key.
