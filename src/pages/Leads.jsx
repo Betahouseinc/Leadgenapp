@@ -119,6 +119,7 @@ export default function Leads() {
   const [industry, setIndustry] = useState('All')
   const [source, setSource] = useState('All')
   const [minScore, setMinScore] = useState(0)
+  const [noWebsite, setNoWebsite] = useState(false)
   const [status, setStatus] = useState('All')
   const [sort, setSort] = useState('newest')
   const [profile, setProfile] = useState(null)
@@ -174,11 +175,15 @@ export default function Leads() {
     // `score >= 0` is NULL for unscored leads, which would silently hide them.
     if (minScore > 0) q = q.gte('score', minScore)
 
+    // Businesses with no website: what web and SEO agencies sell into. New
+    // leads store a missing website as '', older ones as NULL.
+    if (noWebsite) q = q.or('website.is.null,website.eq.')
+
     const term = sanitiseSearch(debouncedSearch)
     if (term) q = q.or(`name.ilike.%${term}%,email.ilike.%${term}%`)
 
     return q.order(s.col, { ascending: s.asc, nullsFirst: false })
-  }, [status, sort, industry, source, minScore, debouncedSearch])
+  }, [status, sort, industry, source, minScore, noWebsite, debouncedSearch])
 
   const fetchLeads = useCallback(async () => {
     setLoading(true)
@@ -219,14 +224,14 @@ export default function Leads() {
   // Any filter change invalidates the current page number.
   useEffect(() => {
     setPage(0)
-  }, [status, industry, source, minScore, debouncedSearch, sort])
+  }, [status, industry, source, minScore, noWebsite, debouncedSearch, sort])
 
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
 
   // Drives the empty state: "no leads yet" and "no leads match your filters"
   // need different wording and different buttons.
   const hasActiveFilters =
-    search !== '' || industry !== 'All' || source !== 'All' || status !== 'All' || minScore > 0
+    search !== '' || industry !== 'All' || source !== 'All' || status !== 'All' || minScore > 0 || noWebsite
 
   const clearFilters = () => {
     setSearch('')
@@ -234,6 +239,7 @@ export default function Leads() {
     setSource('All')
     setStatus('All')
     setMinScore(0)
+    setNoWebsite(false)
   }
 
   // Selection is per-page: "select all" cannot mean 40,000 unseen rows.
@@ -568,6 +574,21 @@ export default function Leads() {
                 }}
               >{s}</button>
             ))}
+            <button
+              onClick={() => setNoWebsite(v => !v)}
+              aria-pressed={noWebsite}
+              title="Show only businesses with no website"
+              style={{
+                padding: '5px 12px',
+                borderRadius: 20,
+                fontSize: 12,
+                fontWeight: 500,
+                border: `0.5px solid ${noWebsite ? T.blue : T.border}`,
+                background: noWebsite ? T.blueL : T.bg,
+                color: noWebsite ? T.blue : T.ink2,
+                cursor: 'pointer',
+              }}
+            >No website</button>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>

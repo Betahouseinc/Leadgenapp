@@ -54,9 +54,10 @@ Set in the dashboard under Edge Functions → Secrets. Never commit these.
 | `GOOGLE_PLACES_API_KEY` | scrape-leads, scrape-worker |
 | `GEMINI_API_KEY` | scrape-worker, enrich-lead, draft-outreach |
 | `HUNTER_API_KEY` *(optional)* | enrich-lead — decision-maker lookup is off without it |
-| `SUPABASE_SERVICE_ROLE_KEY` | all except the Razorpay functions |
+| `SUPABASE_SERVICE_ROLE_KEY` | all |
 | `CRON_SECRET` | scrape-leads, scrape-worker, daily-scrape, daily-summary |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | create-order, razorpay-webhook |
+| `SELF_SERVE_CHECKOUT` *(optional)* | create-order — set to `on` to sell Starter by card. Off by default: paid plans are sold by quote |
 
 Optional tuning: `DAILY_RUN_BUDGET_MS`, `GROUNDED_DAILY_LIMIT`,
 `HUNTER_MAX_VERIFICATIONS`.

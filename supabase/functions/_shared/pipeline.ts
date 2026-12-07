@@ -236,9 +236,12 @@ export function domainOf(website: unknown): string {
 // --------------------------------------------------------------------------
 
 export async function canSeeContacts(db: any, userId: string): Promise<boolean> {
-  const { data } = await db.from('profiles').select('role, plan_id').eq('id', userId).maybeSingle()
+  const { data } = await db.from('profiles').select('role, plan_id, plan_expires_at').eq('id', userId).maybeSingle()
   if (!data) return false
-  return data.role === 'admin' || (data.plan_id || 'free') !== 'free'
+  if (data.role === 'admin') return true
+  // A lapsed plan is free, as public.effective_plan() treats it.
+  const lapsed = data.plan_expires_at && new Date(data.plan_expires_at).getTime() < Date.now()
+  return !lapsed && (data.plan_id || 'free') !== 'free'
 }
 
 export function maskEmail(v: unknown): string | null {

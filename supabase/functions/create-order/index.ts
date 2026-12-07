@@ -1,38 +1,37 @@
 // Razorpay — create order
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-}
+//
+// The order's notes (user_id, plan_id) are set here, on the server, and are what
+// razorpay-webhook trusts. Checkout can attach its own notes to the payment, so
+// the webhook never reads the payment's notes.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-
-const PLANS: Record<string, { name: string; amount: number; leads_per_month: number }> = {
-  starter: { name: 'Starter', amount: 99900,  leads_per_month: 500  }, // paise
-  pro:     { name: 'Pro',     amount: 1000000, leads_per_month: 2000 },
-  agency:  { name: 'Agency',  amount: 799900, leads_per_month: -1   },
-}
+import { corsHeaders, json } from '../_shared/pipeline.ts'
+import { PAID_PLANS, selfServeCheckoutEnabled } from '../_shared/plans.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
 
   try {
+    if (!selfServeCheckoutEnabled()) {
+      return json({ error: 'Paid plans are sold by quote. Please contact us for pricing.' }, 403)
+    }
+
     const { plan_id } = await req.json()
-    const plan = PLANS[plan_id]
-    if (!plan) throw new Error('Invalid plan')
+    const plan = PAID_PLANS[plan_id]
+    if (!plan) return json({ error: 'Invalid plan' }, 400)
 
     const rpKeyId     = Deno.env.get('RAZORPAY_KEY_ID') || ''
     const rpKeySecret = Deno.env.get('RAZORPAY_KEY_SECRET') || ''
+    if (!rpKeyId || !rpKeySecret) return json({ error: 'Checkout is not configured' }, 503)
 
-    // Get user
     const authHeader = req.headers.get('Authorization') || ''
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL') || '',
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || ''
     )
     const { data: { user } } = await supabase.auth.getUser(authHeader.replace('Bearer ', ''))
-    if (!user) throw new Error('Unauthorized')
+    if (!user) return json({ error: 'Unauthorized' }, 401)
 
-    // Create Razorpay order
     const credentials = btoa(`${rpKeyId}:${rpKeySecret}`)
     const orderRes = await fetch('https://api.razorpay.com/v1/orders', {
       method: 'POST',
@@ -42,31 +41,29 @@ Deno.serve(async (req) => {
       },
       body: JSON.stringify({
         amount: plan.amount,
-        currency: 'INR',
-        receipt: `order_${user.id}_${plan_id}_${Date.now()}`,
+        currency: plan.currency,
+        // Razorpay caps receipt at 40 characters.
+        receipt: `${plan_id}_${Date.now()}`.slice(0, 40),
         notes: { user_id: user.id, plan_id },
       }),
     })
 
-    if (!orderRes.ok) throw new Error(`Razorpay error: ${await orderRes.text()}`)
+    if (!orderRes.ok) {
+      console.error('Razorpay order error', orderRes.status, (await orderRes.text()).slice(0, 300))
+      return json({ error: 'Could not start checkout. Please try again.' }, 502)
+    }
     const order = await orderRes.json()
 
-    return new Response(
-      JSON.stringify({
-        order_id: order.id,
-        amount: order.amount,
-        currency: order.currency,
-        plan_name: plan.name,
-        key_id: rpKeyId,
-        user_email: user.email,
-      }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    )
+    return json({
+      order_id: order.id,
+      amount: order.amount,
+      currency: order.currency,
+      plan_name: plan.name,
+      key_id: rpKeyId,
+      user_email: user.email,
+    })
   } catch (err) {
     console.error(err)
-    return new Response(
-      JSON.stringify({ error: (err as Error).message }),
-      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    )
+    return json({ error: 'Could not start checkout. Please try again.' }, 500)
   }
 })
